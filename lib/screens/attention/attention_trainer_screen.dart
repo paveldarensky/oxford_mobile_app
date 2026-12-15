@@ -492,10 +492,10 @@ class _PlayView extends StatelessWidget {
                     for (final mark in marks)
                       if (!mark.resolved || mark.flash != null)
                         Positioned(
+                          key: ValueKey(mark.id),
                           left: mark.x * width,
                           top: mark.y * height,
                           child: _Glyph(
-                            key: ValueKey(mark.id),
                             mark: mark,
                             size: rules.symbolSize,
                             fade: rules.fade,
