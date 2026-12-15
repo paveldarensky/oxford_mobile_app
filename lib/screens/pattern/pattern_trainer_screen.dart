@@ -322,25 +322,41 @@ class _ReadyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _StartPrompt(onTap: onStart),
+          SizedBox(height: 18),
+          _HowItWorks(),
+        ],
+      ),
+    );
+  }
+}
+
+class _StartPrompt extends StatelessWidget {
+  const _StartPrompt({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onStart,
+      onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TapHandIcon(),
-              SizedBox(height: 28),
-              Text(
-                'Коснитесь, чтобы начать',
-                style: OxfordText.attentionPrompt,
-              ),
-              SizedBox(height: 18),
-              _HowItWorks(),
-            ],
-          ),
+      child: const Padding(
+        padding: EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TapHandIcon(),
+            SizedBox(height: 28),
+            Text(
+              'Коснитесь, чтобы начать',
+              style: OxfordText.attentionPrompt,
+            ),
+          ],
         ),
       ),
     );
