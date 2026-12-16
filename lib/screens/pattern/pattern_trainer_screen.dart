@@ -9,12 +9,17 @@ import 'package:oxford/theme/oxford_text.dart';
 import 'package:oxford/widgets/icons/reader_icons.dart';
 import 'package:oxford/widgets/icons/tap_hand_icon.dart';
 
-/// Средняя точность всей сессии «Паттерна» и момент выхода из неё.
+/// Средняя точность сессии «Паттерна» и число пройденных раундов.
 class PatternResult {
-  const PatternResult({required this.at, required this.percent});
+  const PatternResult({
+    required this.at,
+    required this.percent,
+    this.roundsCompleted = 10,
+  });
 
   final DateTime at;
   final int percent;
+  final int roundsCompleted;
 
   String get stamp {
     String two(int value) => value.toString().padLeft(2, '0');
@@ -30,8 +35,18 @@ class PatternResult {
 class PatternScore {
   static final List<PatternResult> rounds = [];
 
-  static void add(int percent, {DateTime? at}) {
-    rounds.add(PatternResult(at: at ?? DateTime.now(), percent: percent));
+  static void add(
+    int percent, {
+    DateTime? at,
+    int roundsCompleted = 10,
+  }) {
+    rounds.add(
+      PatternResult(
+        at: at ?? DateTime.now(),
+        percent: percent,
+        roundsCompleted: roundsCompleted,
+      ),
+    );
   }
 
   static void debugClear() => rounds.clear();
@@ -55,11 +70,11 @@ class PatternTrainerScreen extends StatefulWidget {
   final int prepareFrom;
   final int memorizeFrom;
 
-  /// Сколько держать «Точность» перед следующим раундом. Время не пишется.
+  /// Длительность разбора ответа с тремя плавными импульсами.
   final Duration resultHold;
   final Random? random;
 
-  /// Ширина сетки по раундам: 3 или 4. Без плана выбирается случайно.
+  /// Ширина сетки по раундам для контролируемых сценариев: 3 или 4.
   final List<int>? columnPlan;
 
   /// Заданные паттерны. Длина 12 — поле 4×3, длина 16 — поле 4×4.
@@ -69,9 +84,27 @@ class PatternTrainerScreen extends StatefulWidget {
   State<PatternTrainerScreen> createState() => _PatternTrainerScreenState();
 }
 
-enum _Phase { ready, prepare, memorize, recall, result }
+enum _Phase { ready, prepare, memorize, recall, result, sessionResult }
+const _sessionRounds = 10;
 
-class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
+class _PatternRoundResult {
+  const _PatternRoundResult({
+    required this.percent,
+    required this.target,
+    required this.correct,
+    required this.missed,
+    required this.extra,
+  });
+
+  final int percent;
+  final int target;
+  final int correct;
+  final int missed;
+  final int extra;
+}
+
+class _PatternTrainerScreenState extends State<PatternTrainerScreen>
+    with SingleTickerProviderStateMixin {
   static const _rows = 4;
 
   static const _overlay = SystemUiOverlayStyle(
@@ -84,21 +117,59 @@ class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
   );
 
   late final Random _random = widget.random ?? Random();
+  late final AnimationController _feedbackController;
+  late final Animation<double> _feedbackPulse;
   Timer? _timer;
   _Phase _phase = _Phase.ready;
   int _round = 0;
   int _left = 3;
   int _percent = 0;
-  final List<int> _session = [];
+  final List<_PatternRoundResult> _session = [];
   bool _saved = false;
   int _columns = 3;
+  int _roundCorrect = 0;
+  int _roundTarget = 0;
+  int _roundMissed = 0;
+  int _roundExtra = 0;
   List<bool> _pattern = List.filled(12, false);
   List<bool> _input = List.filled(12, false);
+
+  @override
+  void initState() {
+    super.initState();
+    _feedbackController = AnimationController(
+      vsync: this,
+      duration: _feedbackDuration,
+    );
+    _feedbackPulse = TweenSequence<double>([
+      for (var flash = 0; flash < 3; flash++) ...[
+        TweenSequenceItem(
+          tween: Tween(begin: 0.0, end: 1.0).chain(
+            CurveTween(curve: Curves.easeInOut),
+          ),
+          weight: 1,
+        ),
+        TweenSequenceItem(
+          tween: Tween(begin: 1.0, end: 0.0).chain(
+            CurveTween(curve: Curves.easeInOut),
+          ),
+          weight: 1,
+        ),
+      ],
+    ]).animate(_feedbackController);
+  }
+
+  Duration get _feedbackDuration {
+    final milliseconds = widget.resultHold.inMilliseconds;
+    if (milliseconds < 2) return const Duration(milliseconds: 1);
+    return Duration(milliseconds: milliseconds * 9 ~/ 10);
+  }
 
   @override
   void dispose() {
     _timer?.cancel();
     _saveSession();
+    _feedbackController.dispose();
     super.dispose();
   }
 
@@ -116,8 +187,19 @@ class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
   void _saveSession() {
     if (_saved || _session.isEmpty) return;
     _saved = true;
-    final sum = _session.fold<int>(0, (total, percent) => total + percent);
-    PatternScore.add((sum / _session.length).round());
+    PatternScore.add(
+      _sessionAverage,
+      roundsCompleted: _session.length,
+    );
+  }
+
+  int get _sessionAverage {
+    if (_session.isEmpty) return 0;
+    final sum = _session.fold<int>(
+      0,
+      (total, result) => total + result.percent,
+    );
+    return (sum / _session.length).round();
   }
 
   void _start() {
@@ -177,7 +259,7 @@ class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
   int _plannedColumns() {
     final plan = widget.columnPlan;
     if (plan != null && plan.isNotEmpty) return plan[_round % plan.length];
-    return _random.nextBool() ? 3 : 4;
+    return _round < 6 ? 3 : 4;
   }
 
   void _apply(List<bool> cells) {
@@ -198,10 +280,10 @@ class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
     _input = List.filled(total, false);
   }
 
-  /// На 4×3 закрашено 3–5 клеток, на 4×4 — 4–6, как на примере с четырьмя.
+  /// Количество целевых клеток растёт по мере прохождения сессии.
   int _highlightCount(int total) {
-    final min = total == 16 ? 4 : 3;
-    final max = total == 16 ? 6 : 5;
+    final min = _round < 3 ? 3 : (_round < 6 ? 4 : 5);
+    final max = _round < 3 ? 4 : (_round < 6 ? 5 : 7);
     return min + _random.nextInt(max - min + 1);
   }
 
@@ -214,21 +296,64 @@ class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
     if (_phase != _Phase.recall) return;
     var expected = 0;
     var correct = 0;
+    var extra = 0;
     for (var index = 0; index < _pattern.length; index++) {
-      if (!_pattern[index]) continue;
-      expected += 1;
-      if (_input[index]) correct += 1;
+      if (_pattern[index]) {
+        expected += 1;
+        if (_input[index]) correct += 1;
+      } else if (_input[index]) {
+        extra += 1;
+      }
     }
-    final percent = expected == 0 ? 0 : (correct * 100 / expected).round();
-    _session.add(percent);
+    final missed = expected - correct;
+    final percent = expected + extra == 0
+        ? 0
+        : (correct * 100 / (expected + extra)).round();
+    _session.add(
+      _PatternRoundResult(
+        percent: percent,
+        target: expected,
+        correct: correct,
+        missed: missed,
+        extra: extra,
+      ),
+    );
     _percent = percent;
+    _roundCorrect = correct;
+    _roundTarget = expected;
+    _roundMissed = missed;
+    _roundExtra = extra;
     _phase = _Phase.result;
     _stop();
+    _feedbackController.duration = _feedbackDuration;
+    _feedbackController.forward(from: 0);
     _timer = Timer(widget.resultHold, () {
       if (!mounted) return;
-      _beginPrepare();
+      if (_round >= _sessionRounds) {
+        _finishSession();
+      } else {
+        _beginPrepare();
+      }
     });
     setState(() {});
+  }
+
+  void _finishSession() {
+    _stop();
+    _saveSession();
+    setState(() => _phase = _Phase.sessionResult);
+  }
+
+  void _restart() {
+    _stop();
+    _feedbackController.reset();
+    setState(() {
+      _phase = _Phase.ready;
+      _round = 0;
+      _percent = 0;
+      _session.clear();
+      _saved = false;
+    });
   }
 
   bool _filled(int index) {
@@ -237,6 +362,16 @@ class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
       _Phase.recall => _input[index],
       _ => false,
     };
+  }
+
+  Color? _cellColor(int index, double pulse) {
+    if (_phase != _Phase.result) return null;
+    if (_pattern[index] && _input[index]) {
+      return Color.lerp(Colors.white, OxfordColors.attentionCorrect, pulse);
+    }
+    if (_pattern[index]) return OxfordColors.attentionMiss;
+    if (_input[index]) return OxfordColors.attentionWrong;
+    return Colors.white;
   }
 
   @override
@@ -249,29 +384,67 @@ class _PatternTrainerScreenState extends State<PatternTrainerScreen> {
           children: [
             _Header(onBack: _exit),
             Expanded(
-              child: _phase == _Phase.ready
-                  ? _ReadyView(onStart: _start)
-                  : _Board(
-                      title: switch (_phase) {
-                        _Phase.prepare => 'Приготовьтесь',
-                        _Phase.memorize => 'Запомните паттерн',
-                        _Phase.recall => 'Воспроизведите паттерн',
-                        _Phase.result => 'Точность: $_percent%',
-                        _ => '',
-                      },
-                      subtitle: switch (_phase) {
-                        _Phase.prepare => '$_left',
-                        _Phase.memorize => 'Осталось: $_left с',
-                        _ => null,
-                      },
-                      rows: _rows,
-                      columns: _columns,
-                      filled: List.generate(_pattern.length, _filled),
-                      onTap: _phase == _Phase.recall ? _toggle : null,
-                      showDone: _phase == _Phase.recall,
-                      onFinish: _exit,
-                      onDone: _submit,
+              child: switch (_phase) {
+                _Phase.ready => _ReadyView(onStart: _start),
+                _Phase.sessionResult => _SessionSummary(
+                  percent: _sessionAverage,
+                  roundsCompleted: _session.length,
+                  roundsTotal: _sessionRounds,
+                  correct: _session.fold<int>(
+                    0,
+                    (total, result) => total + result.correct,
+                  ),
+                  target: _session.fold<int>(
+                    0,
+                    (total, result) => total + result.target,
+                  ),
+                  missed: _session.fold<int>(
+                    0,
+                    (total, result) => total + result.missed,
+                  ),
+                  extra: _session.fold<int>(
+                    0,
+                    (total, result) => total + result.extra,
+                  ),
+                  onAgain: _restart,
+                  onExit: _exit,
+                ),
+                _ => AnimatedBuilder(
+                  animation: _feedbackPulse,
+                  builder: (context, _) => _Board(
+                    title: switch (_phase) {
+                      _Phase.prepare => 'Приготовьтесь',
+                      _Phase.memorize => 'Запомните паттерн',
+                      _Phase.recall => 'Воспроизведите паттерн',
+                      _Phase.result => 'Точность: $_percent%',
+                      _ => '',
+                    },
+                    progress: 'Раунд $_round из $_sessionRounds',
+                    subtitle: switch (_phase) {
+                      _Phase.prepare => '$_left',
+                      _Phase.memorize => 'Осталось: $_left с',
+                      _Phase.result =>
+                        'Совпало $_roundCorrect/$_roundTarget · '
+                        'пропущено $_roundMissed · лишних $_roundExtra',
+                      _ => null,
+                    },
+                    feedbackLegend: _phase == _Phase.result
+                        ? 'Зелёный — совпало · оранжевый — пропуск · '
+                            'красный — лишнее'
+                        : null,
+                    rows: _rows,
+                    columns: _columns,
+                    filled: List.generate(_pattern.length, _filled),
+                    cellColors: List.generate(
+                      _pattern.length,
+                      (index) => _cellColor(index, _feedbackPulse.value),
                     ),
+                    onTap: _phase == _Phase.recall ? _toggle : null,
+                    showDone: _phase == _Phase.recall,
+                    onDone: _submit,
+                  ),
+                ),
+              },
             ),
             if (_phase == _Phase.ready)
               const SafeArea(top: false, child: _ReadyFooter()),
@@ -310,6 +483,91 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SessionSummary extends StatelessWidget {
+  const _SessionSummary({
+    required this.percent,
+    required this.roundsCompleted,
+    required this.roundsTotal,
+    required this.correct,
+    required this.target,
+    required this.missed,
+    required this.extra,
+    required this.onAgain,
+    required this.onExit,
+  });
+
+  final int percent;
+  final int roundsCompleted;
+  final int roundsTotal;
+  final int correct;
+  final int target;
+  final int missed;
+  final int extra;
+  final VoidCallback onAgain;
+  final VoidCallback onExit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text('Сессия завершена', style: OxfordText.attentionResultTitle),
+          const SizedBox(height: 24),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: const [OxfordColors.cardShadow],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: Column(
+                children: [
+                  Text(
+                    'Средняя точность: $percent%',
+                    style: OxfordText.patternTitle,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Раундов пройдено: $roundsCompleted из $roundsTotal',
+                    style: OxfordText.attentionResultLine,
+                  ),
+                  Text(
+                    'Совпало: $correct из $target',
+                    style: OxfordText.attentionResultLine,
+                  ),
+                  Text(
+                    'Пропущено: $missed',
+                    style: OxfordText.attentionResultLine,
+                  ),
+                  Text(
+                    'Лишних: $extra',
+                    style: OxfordText.attentionResultLine,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: _ActionButton(label: 'ЕЩЕ РАЗ', onPressed: onAgain),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _ActionButton(label: 'ГОТОВО', onPressed: onExit),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -444,6 +702,10 @@ class _ReadyFooter extends StatelessWidget {
                         for (final round in PatternScore.rounds) round.stamp,
                       ],
                       percent: true,
+                      details: [
+                        for (final round in PatternScore.rounds)
+                          'Раундов: ${round.roundsCompleted}/$_sessionRounds',
+                      ],
                     ),
                   ),
                 );
@@ -461,24 +723,28 @@ class _ReadyFooter extends StatelessWidget {
 class _Board extends StatelessWidget {
   const _Board({
     required this.title,
+    required this.progress,
     required this.subtitle,
+    required this.feedbackLegend,
     required this.rows,
     required this.columns,
     required this.filled,
+    required this.cellColors,
     required this.onTap,
     required this.showDone,
-    required this.onFinish,
     required this.onDone,
   });
 
   final String title;
+  final String progress;
   final String? subtitle;
+  final String? feedbackLegend;
   final int rows;
   final int columns;
   final List<bool> filled;
+  final List<Color?> cellColors;
   final ValueChanged<int>? onTap;
   final bool showDone;
-  final VoidCallback onFinish;
   final VoidCallback onDone;
 
   @override
@@ -486,6 +752,8 @@ class _Board extends StatelessWidget {
     return Column(
       children: [
         const SizedBox(height: 28),
+        Text(progress, style: OxfordText.patternStatus),
+        const SizedBox(height: 8),
         Text(title, style: OxfordText.patternTitle),
         if (subtitle != null) ...[
           const SizedBox(height: 8),
@@ -498,22 +766,33 @@ class _Board extends StatelessWidget {
             rows: rows,
             columns: columns,
             filled: filled,
+            cellColors: cellColors,
             onTap: onTap,
           ),
         ),
+        if (feedbackLegend != null) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              feedbackLegend!,
+              textAlign: TextAlign.center,
+              style: OxfordText.trainerSubtitle.copyWith(fontSize: 12),
+            ),
+          ),
+        ],
         const Spacer(),
         SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Row(
-              children: [
-                _ActionButton(label: 'ЗАВЕРШИТЬ', onPressed: onFinish),
-                if (showDone) ...[
-                  const Spacer(),
-                  _ActionButton(label: 'ГОТОВО', onPressed: onDone),
-                ],
-              ],
+            child: SizedBox(
+              height: 46,
+              child: showDone
+                  ? Center(
+                      child: _ActionButton(label: 'ГОТОВО', onPressed: onDone),
+                    )
+                  : null,
             ),
           ),
         ),
@@ -527,12 +806,14 @@ class _PatternGrid extends StatelessWidget {
     required this.rows,
     required this.columns,
     required this.filled,
+    required this.cellColors,
     required this.onTap,
   });
 
   final int rows;
   final int columns;
   final List<bool> filled;
+  final List<Color?> cellColors;
   final ValueChanged<int>? onTap;
 
   @override
@@ -556,6 +837,7 @@ class _PatternGrid extends StatelessWidget {
                       child: _Cell(
                         key: ValueKey('pattern-cell-${row * columns + column}'),
                         filled: filled[row * columns + column],
+                        color: cellColors[row * columns + column],
                         onTap: onTap == null
                             ? null
                             : () => onTap!(row * columns + column),
@@ -573,9 +855,15 @@ class _PatternGrid extends StatelessWidget {
 }
 
 class _Cell extends StatelessWidget {
-  const _Cell({super.key, required this.filled, required this.onTap});
+  const _Cell({
+    super.key,
+    required this.filled,
+    required this.color,
+    required this.onTap,
+  });
 
   final bool filled;
+  final Color? color;
   final VoidCallback? onTap;
 
   @override
@@ -586,7 +874,7 @@ class _Cell extends StatelessWidget {
         boxShadow: const [OxfordColors.cardShadow],
       ),
       child: Material(
-        color: filled ? OxfordColors.header : Colors.white,
+        color: color ?? (filled ? OxfordColors.header : Colors.white),
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(onTap: onTap, child: const SizedBox.expand()),
