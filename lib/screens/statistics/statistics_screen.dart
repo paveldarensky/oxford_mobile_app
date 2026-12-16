@@ -33,14 +33,18 @@ class StatisticsScreen extends StatelessWidget {
     required this.values,
     required this.stamps,
     required this.percent,
+    this.details,
   });
 
   /// Хронологический порядок: первая сессия — слева на графике.
   final List<int> values;
   final List<String> stamps;
 
-  /// У «Паттерна» значения — проценты, у внимания — число верных букв.
+  /// У «Паттерна» и «Внимания» значения — проценты.
   final bool percent;
+
+  /// Дополнительные показатели сессии, в том же порядке, что [values].
+  final List<String>? details;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +98,9 @@ class StatisticsScreen extends StatelessWidget {
                   return _SessionRow(
                     stamp: stamps[source],
                     label: percent ? '$value%' : '$value',
+                    details: details != null && source < details!.length
+                        ? details![source]
+                        : null,
                     best: value == best,
                   );
                 },
@@ -141,11 +148,13 @@ class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.stamp,
     required this.label,
+    this.details,
     required this.best,
   });
 
   final String stamp;
   final String label;
+  final String? details;
   final bool best;
 
   @override
@@ -162,10 +171,24 @@ class _SessionRow extends StatelessWidget {
             const Icon(Icons.chevron_right, size: 20, color: Color(0xFF8B95A7)),
             const SizedBox(width: 4),
             Expanded(
-              child: Text(
-                stamp,
-                key: Key('stat-stamp-$stamp'),
-                style: OxfordText.statStamp,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    stamp,
+                    key: Key('stat-stamp-$stamp'),
+                    style: OxfordText.statStamp,
+                  ),
+                  if (details != null)
+                    Text(
+                      details!,
+                      style: OxfordText.statStamp.copyWith(
+                        fontSize: 12,
+                        color: const Color(0xFF758092),
+                      ),
+                    ),
+                ],
               ),
             ),
             Text(

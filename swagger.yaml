@@ -280,8 +280,12 @@ paths:
               attention:
                 summary: Тренажер внимания
                 value:
-                  score: 12
+                  score: 78
                   finishedAt: "2026-11-17T22:08:00+07:00"
+                  lettersShown: 18
+                  correct: 14
+                  missed: 4
+                  wrong: 2
               pattern:
                 summary: Паттерн
                 value:
@@ -296,14 +300,18 @@ paths:
                 $ref: "#/components/schemas/TrainerStatistics"
               examples:
                 attention:
-                  summary: Статистика внимания, единица — число букв
+                  summary: Статистика внимания, единица — точность в процентах
                   value:
                     trainerId: attention
-                    unit: count
-                    best: 12
+                    unit: percent
+                    best: 78
                     sessions:
-                      - score: 12
+                      - score: 78
                         finishedAt: "2026-11-17T22:08:00+07:00"
+                        lettersShown: 18
+                        correct: 14
+                        missed: 4
+                        wrong: 2
                 pattern:
                   summary: Статистика паттерна, единица — проценты
                   value:
@@ -611,14 +619,34 @@ components:
           type: integer
           minimum: 0
           description: |
-            Число верных букв для внимания.
-            Процент от 0 до 100 для паттерна.
-          example: 12
+            Для внимания — процент верно нажатых букв от всех появившихся букв.
+            Для паттерна — процент успешно воспроизведённых клеток.
+          example: 78
         finishedAt:
           type: string
           format: date-time
           description: Момент, который на статистике показывается как метка сессии
           example: "2026-11-17T22:08:00+07:00"
+        lettersShown:
+          type: integer
+          minimum: 0
+          description: Число букв, появившихся в сессии тренажёра внимания
+          example: 18
+        correct:
+          type: integer
+          minimum: 0
+          description: Число букв, нажатых верно
+          example: 14
+        missed:
+          type: integer
+          minimum: 0
+          description: Число появившихся букв, которые не были нажаты
+          example: 4
+        wrong:
+          type: integer
+          minimum: 0
+          description: Число ошибочных нажатий по цифрам
+          example: 2
 
     Session:
       type: object
@@ -627,11 +655,32 @@ components:
         score:
           type: integer
           minimum: 0
-          example: 12
+          description: Процент результата для внимания и паттерна; count для остальных тренажёров
+          example: 78
         finishedAt:
           type: string
           format: date-time
           example: "2026-11-17T22:08:00+07:00"
+        lettersShown:
+          type: integer
+          minimum: 0
+          description: Число букв, появившихся в сессии тренажёра внимания
+          example: 18
+        correct:
+          type: integer
+          minimum: 0
+          description: Число букв, нажатых верно
+          example: 14
+        missed:
+          type: integer
+          minimum: 0
+          description: Число появившихся букв, которые не были нажаты
+          example: 4
+        wrong:
+          type: integer
+          minimum: 0
+          description: Число ошибочных нажатий по цифрам
+          example: 2
 
     ScoreUnit:
       type: string

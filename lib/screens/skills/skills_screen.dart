@@ -191,7 +191,7 @@ class _SkillCard extends StatelessWidget {
                   _ScoreBar(value: scored ? average! / 100 : 0),
                   if (best != null) ...[
                     const SizedBox(height: 8),
-                    Text('Лучший $best', style: OxfordText.skillCaption),
+                    Text('Лучший $best%', style: OxfordText.skillCaption),
                   ],
                 ],
               ),
@@ -263,7 +263,7 @@ class _ScoreMark extends StatelessWidget {
               ),
             )
           else
-            Text('$average', style: OxfordText.skillScore),
+            Text('$average%', style: OxfordText.skillScore),
           Text(
             average == null ? 'пока нет оценок' : 'средний за 30 дней',
             textAlign: TextAlign.right,

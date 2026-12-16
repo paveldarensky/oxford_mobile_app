@@ -11,12 +11,28 @@ import 'package:oxford/widgets/icons/asset_icon.dart';
 import 'package:oxford/widgets/icons/reader_icons.dart';
 import 'package:oxford/widgets/icons/tap_hand_icon.dart';
 
-/// Одна сыгранная игра: сколько букв верно и когда открылся результат.
+/// Результаты одной сессии тренажёра внимания.
 class AttentionRound {
-  const AttentionRound({required this.at, required this.correct});
+  const AttentionRound({
+    required this.at,
+    required this.correct,
+    required this.lettersShown,
+    required this.wrong,
+    required this.missed,
+  });
 
   final DateTime at;
   final int correct;
+  final int lettersShown;
+  final int wrong;
+  final int missed;
+
+  int get accuracyPercent =>
+      lettersShown == 0 ? 0 : (correct * 100 / lettersShown).round();
+
+  String get statDetails =>
+      'Букв: $lettersShown · Верно: $correct · '
+      'Пропущено: $missed · Ошибок: $wrong';
 
   String get stamp {
     String two(int value) => value.toString().padLeft(2, '0');
@@ -29,18 +45,37 @@ class AttentionRound {
 class AttentionScore {
   static final List<AttentionRound> rounds = [];
 
-  static void add(int correct, {DateTime? at}) {
-    rounds.add(AttentionRound(at: at ?? DateTime.now(), correct: correct));
+  static void add(
+    int correct, {
+    DateTime? at,
+    int? lettersShown,
+    int wrong = 0,
+    int missed = 0,
+  }) {
+    rounds.add(
+      AttentionRound(
+        at: at ?? DateTime.now(),
+        correct: correct,
+        lettersShown: lettersShown ?? correct + missed,
+        wrong: wrong,
+        missed: missed,
+      ),
+    );
   }
 
   static bool get hasRounds => rounds.isNotEmpty;
 
   static int get best {
-    return rounds.map((round) => round.correct).reduce((a, b) => a > b ? a : b);
+    return rounds
+        .map((round) => round.accuracyPercent)
+        .reduce((a, b) => a > b ? a : b);
   }
 
   static int get average {
-    final sum = rounds.fold<int>(0, (total, round) => total + round.correct);
+    final sum = rounds.fold<int>(
+      0,
+      (total, round) => total + round.accuracyPercent,
+    );
     return (sum / rounds.length).round();
   }
 
@@ -75,6 +110,7 @@ enum _Phase { ready, countdown, playing, results }
 class _AttentionTrainerScreenState extends State<AttentionTrainerScreen> {
   static const _letters = 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ';
   static const _digits = '0123456789';
+  static const _batchSize = 10;
 
   static const _overlay = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -91,9 +127,11 @@ class _AttentionTrainerScreenState extends State<AttentionTrainerScreen> {
   int _correct = 0;
   int _wrong = 0;
   int _missed = 0;
+  int _lettersShown = 0;
   int _seconds = 60;
   int _cursor = 0;
   int _nextId = 0;
+  final List<String> _symbolBatch = [];
 
   Timer? _roundTimer;
   Timer? _clockTimer;
@@ -156,8 +194,10 @@ class _AttentionTrainerScreenState extends State<AttentionTrainerScreen> {
       _correct = 0;
       _wrong = 0;
       _missed = 0;
+      _lettersShown = 0;
       _seconds = wholeSeconds < 1 ? 1 : wholeSeconds;
       _cursor = 0;
+      _symbolBatch.clear();
       _marks.clear();
     });
     _spawnNow();
@@ -228,7 +268,10 @@ class _AttentionTrainerScreenState extends State<AttentionTrainerScreen> {
       y: spot.$2,
       life: _nextLife(),
     );
-    setState(() => _marks.add(mark));
+    setState(() {
+      _marks.add(mark);
+      if (mark.isLetter) _lettersShown += 1;
+    });
   }
 
   (double, double) _openSpot() {
@@ -252,8 +295,19 @@ class _AttentionTrainerScreenState extends State<AttentionTrainerScreen> {
       if (_cursor >= script.length) return null;
       return script[_cursor++];
     }
-    final letters = _random.nextDouble() < widget.rules.letterChance;
-    final bag = letters ? _letters : _digits;
+    if (_symbolBatch.isEmpty) {
+      final letterCount = (widget.rules.letterChance * _batchSize)
+          .round()
+          .clamp(0, _batchSize)
+          .toInt();
+      _symbolBatch
+        ..clear()
+        ..addAll(List.filled(letterCount, 'letter'))
+        ..addAll(List.filled(_batchSize - letterCount, 'digit'))
+        ..shuffle(_random);
+    }
+    final kind = _symbolBatch.removeLast();
+    final bag = kind == 'letter' ? _letters : _digits;
     return bag[_random.nextInt(bag.length)];
   }
 
@@ -305,7 +359,12 @@ class _AttentionTrainerScreenState extends State<AttentionTrainerScreen> {
       mark.resolved = true;
     }
     _marks.clear();
-    AttentionScore.add(_correct);
+    AttentionScore.add(
+      _correct,
+      lettersShown: _lettersShown,
+      wrong: _wrong,
+      missed: _missed,
+    );
     if (mounted) setState(() {});
   }
 
@@ -352,6 +411,10 @@ class _AttentionTrainerScreenState extends State<AttentionTrainerScreen> {
         correct: _correct,
         wrong: _wrong,
         missed: _missed,
+        lettersShown: _lettersShown,
+        accuracyPercent: _lettersShown == 0
+            ? 0
+            : (_correct * 100 / _lettersShown).round(),
         onAgain: _again,
       ),
     };
@@ -795,12 +858,16 @@ class _ResultsView extends StatelessWidget {
     required this.correct,
     required this.wrong,
     required this.missed,
+    required this.lettersShown,
+    required this.accuracyPercent,
     required this.onAgain,
   });
 
   final int correct;
   final int wrong;
   final int missed;
+  final int lettersShown;
+  final int accuracyPercent;
   final VoidCallback onAgain;
 
   @override
@@ -822,15 +889,23 @@ class _ResultsView extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    'Верно: $correct',
+                    'Букв появилось: $lettersShown',
                     style: OxfordText.attentionResultLine,
                   ),
                   Text(
-                    'Неверно: $wrong',
+                    'Нажато верно: $correct',
                     style: OxfordText.attentionResultLine,
                   ),
                   Text(
                     'Пропущено: $missed',
+                    style: OxfordText.attentionResultLine,
+                  ),
+                  Text(
+                    'Ошибок по цифрам: $wrong',
+                    style: OxfordText.attentionResultLine,
+                  ),
+                  Text(
+                    'Точность букв: $accuracyPercent%',
                     style: OxfordText.attentionResultLine,
                   ),
                 ],
@@ -839,12 +914,12 @@ class _ResultsView extends StatelessWidget {
           ),
           const SizedBox(height: 22),
           Text(
-            'Лучший: ${AttentionScore.best}',
+            'Лучший: ${AttentionScore.best}%',
             style: OxfordText.attentionHint,
           ),
           const SizedBox(height: 4),
           Text(
-            'Средний за 30 дней: ${AttentionScore.average}',
+            'Средний за 30 дней: ${AttentionScore.average}%',
             style: OxfordText.trainerSubtitle,
           ),
           const SizedBox(height: 22),
@@ -873,12 +948,16 @@ class _FooterButtons extends StatelessWidget {
                     builder: (context) => StatisticsScreen(
                       values: [
                         for (final round in AttentionScore.rounds)
-                          round.correct,
+                          round.accuracyPercent,
                       ],
                       stamps: [
                         for (final round in AttentionScore.rounds) round.stamp,
                       ],
-                      percent: false,
+                      percent: true,
+                      details: [
+                        for (final round in AttentionScore.rounds)
+                          round.statDetails,
+                      ],
                     ),
                   ),
                 );
