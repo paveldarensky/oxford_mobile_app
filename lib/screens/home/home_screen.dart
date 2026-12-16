@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:oxford/data/daily_tasks_data.dart';
 import 'package:oxford/data/task_lessons.dart';
 import 'package:oxford/models/daily_task.dart';
+import 'package:oxford/models/task_reaction.dart';
 import 'package:oxford/screens/daily_tasks/daily_tasks_screen.dart';
 import 'package:oxford/screens/skills/skills_screen.dart';
 import 'package:oxford/screens/task_reader/task_reader_screen.dart';
@@ -26,8 +27,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   OxfordTab _tab = OxfordTab.tasks;
   bool _skills = false;
-  bool _saved = false;
-  bool? _liked;
+  final Map<int, TaskReaction> _taskReactions = {};
 
   static const _overlay = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -111,14 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute<void>(
         builder: (context) => TaskReaderScreen(
           initialIndex: readableLessonIndex(dailyIndex),
-          saved: _saved,
-          liked: _liked,
-          onReaction: (saved, liked) {
-            setState(() {
-              _saved = saved;
-              _liked = liked;
-            });
-          },
+          reactions: _taskReactions,
         ),
       ),
     );

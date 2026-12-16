@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:oxford/data/task_lessons.dart';
+import 'package:oxford/models/task_reaction.dart';
 import 'package:oxford/theme/oxford_colors.dart';
 import 'package:oxford/widgets/icons/reader_icons.dart';
 import 'package:oxford/widgets/oxford_dialog.dart';
@@ -12,17 +13,12 @@ class TaskReaderScreen extends StatefulWidget {
   const TaskReaderScreen({
     super.key,
     required this.initialIndex,
-    this.saved = false,
-    this.liked,
-    this.onReaction,
+    this.reactions,
   });
 
   final int initialIndex;
-  final bool saved;
-  final bool? liked;
-
-  /// Избранное и лайк общие для всех заданий и живут дольше этого экрана.
-  final void Function(bool saved, bool? liked)? onReaction;
+  /// Реакции индексируются отдельно для каждой страницы задания.
+  final Map<int, TaskReaction>? reactions;
 
   @override
   State<TaskReaderScreen> createState() => _TaskReaderScreenState();
@@ -33,6 +29,7 @@ class _TaskReaderScreenState extends State<TaskReaderScreen> {
   late final List<bool> _answerShown;
   late bool _saved;
   late bool? _liked;
+  late final Map<int, TaskReaction> _reactions;
   int _index = 0;
 
   static const _overlay = SystemUiOverlayStyle(
@@ -51,8 +48,8 @@ class _TaskReaderScreenState extends State<TaskReaderScreen> {
     _index = widget.initialIndex.clamp(0, last);
     _pages = PageController(initialPage: _index);
     _answerShown = List.filled(readableTaskLessons.length, false);
-    _saved = widget.saved;
-    _liked = widget.liked;
+    _reactions = widget.reactions ?? <int, TaskReaction>{};
+    _loadReaction(_index);
   }
 
   @override
@@ -69,7 +66,26 @@ class _TaskReaderScreenState extends State<TaskReaderScreen> {
     );
   }
 
-  void _publish() => widget.onReaction?.call(_saved, _liked);
+  void _publish() {
+    if (!_saved && _liked == null) {
+      _reactions.remove(_index);
+    } else {
+      _reactions[_index] = TaskReaction(saved: _saved, liked: _liked);
+    }
+  }
+
+  void _loadReaction(int index) {
+    final reaction = _reactions[index];
+    _saved = reaction?.saved ?? false;
+    _liked = reaction?.liked;
+  }
+
+  void _selectPage(int index) {
+    setState(() {
+      _index = index;
+      _loadReaction(index);
+    });
+  }
 
   void _setSaved() {
     setState(() => _saved = !_saved);
@@ -121,7 +137,7 @@ class _TaskReaderScreenState extends State<TaskReaderScreen> {
               child: PageView.builder(
                 controller: _pages,
                 itemCount: readableTaskLessons.length,
-                onPageChanged: (index) => setState(() => _index = index),
+                onPageChanged: _selectPage,
                 itemBuilder: (context, index) {
                   return TaskLessonView(
                     lesson: readableTaskLessons[index],
