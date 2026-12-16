@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:oxford/theme/oxford_colors.dart';
 import 'package:oxford/widgets/icons/asset_icon.dart';
 
 enum OxfordTab { tasks, trainers, bookmarks, premium }
@@ -57,7 +58,7 @@ class FlameIcon extends StatelessWidget {
       path: 'assets/icons/header/flame.png',
       fallback: Icons.local_fire_department,
       size: size,
-      color: const Color(0xFFE8B057),
+      color: OxfordColors.flame,
       tint: true,
     );
   }

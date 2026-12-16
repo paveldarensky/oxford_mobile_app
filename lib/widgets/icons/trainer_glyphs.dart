@@ -73,6 +73,7 @@ class CalendarGlyph extends StatelessWidget {
       fallback: Icons.calendar_today_outlined,
       size: size,
       color: OxfordColors.trainerAccent,
+      tint: true,
     );
   }
 }
@@ -89,6 +90,7 @@ class BarsGlyph extends StatelessWidget {
       fallback: Icons.bar_chart,
       size: size,
       color: OxfordColors.trainerAccent,
+      tint: true,
     );
   }
 }
@@ -105,6 +107,7 @@ class GiftGlyph extends StatelessWidget {
       fallback: Icons.card_giftcard,
       size: size,
       color: OxfordColors.trainerAccent,
+      tint: true,
     );
   }
 }

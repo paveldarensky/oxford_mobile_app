@@ -12,17 +12,17 @@ abstract final class OxfordColors {
   static const card = Color(0xFFFFFFFF);
 
   /// Обводка карточки «Совет дня».
-  static const cardBorder = Color(0xFFF5C04E);
+  static const cardBorder = Color(0xFFFFBE56);
 
   /// Активная вкладка нижней панели.
-  static const active = Color(0xFFD0A85A);
+  static const active = Color(0xFFFFBE56);
 
   static const streakTitle = Color(0xFF0C2744);
   static const record = Color(0xFF8691A1);
   static const statusLabel = Color(0xFF5A7090);
   static const done = Color(0xFF67A136);
   static const cardTitle = Color(0xFF1A2744);
-  static const flame = Color(0xFFE8B057);
+  static const flame = Color(0xFFFFC15A);
 
   /// Фон экрана задания. Светлее фона сетки.
   static const readerBackground = Color(0xFFF5F5F5);
@@ -48,7 +48,7 @@ abstract final class OxfordColors {
   static const trainerChip = Color(0xFFC5D3E3);
   static const trainerChipBorder = Color(0xFF5C7394);
   static const trainerChipIdleBorder = Color(0xFFE1E6EE);
-  static const trainerGoldBorder = Color(0xFFE6C98A);
+  static const trainerGoldBorder = Color(0xFFFFBE56);
   static const trainerIconRing = Color(0xFFD5DEE8);
 
   static const attentionLetter = Color(0xFFD64545);
