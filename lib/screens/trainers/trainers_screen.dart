@@ -18,11 +18,16 @@ class TrainersScreen extends StatefulWidget {
   State<TrainersScreen> createState() => _TrainersScreenState();
 }
 
-class _TrainersScreenState extends State<TrainersScreen> {
+class _TrainersScreenState extends State<TrainersScreen>
+    with AutomaticKeepAliveClientMixin<TrainersScreen> {
   TrainerFilter _filter = TrainerFilter.attention;
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final width = MediaQuery.sizeOf(context).width;
     final side = width * 16 / 472;
     final gap = width * 12 / 472;

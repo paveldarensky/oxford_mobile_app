@@ -580,15 +580,24 @@ class _ReadyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _StartPrompt(onTap: onStart),
-          SizedBox(height: 18),
-          _HowItWorks(),
-        ],
-      ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onTap: onStart,
+          behavior: HitTestBehavior.opaque,
+        ),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _StartPrompt(onTap: onStart),
+              const SizedBox(height: 18),
+              const _HowItWorks(),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -628,6 +637,7 @@ class _HowItWorks extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {},
+      behavior: HitTestBehavior.opaque,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.white,

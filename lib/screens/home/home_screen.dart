@@ -25,9 +25,22 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  late final PageController _pages;
   OxfordTab _tab = OxfordTab.tasks;
   bool _skills = false;
   final Map<int, TaskReaction> _taskReactions = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = PageController();
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   static const _overlay = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -40,9 +53,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _selectTab(OxfordTab tab) {
     if (tab == OxfordTab.bookmarks || tab == OxfordTab.premium) return;
+    final page = tab == OxfordTab.tasks ? 0 : 1;
+    if (tab == OxfordTab.tasks && _skills) {
+      setState(() => _skills = false);
+    }
+    if (_pages.hasClients) {
+      _pages.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _onPageChanged(int index) {
     setState(() {
-      _tab = tab;
-      if (tab != OxfordTab.trainers) _skills = false;
+      _tab = index == 0 ? OxfordTab.tasks : OxfordTab.trainers;
+      if (index == 0) _skills = false;
     });
   }
 
@@ -73,15 +100,20 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             Expanded(
-              child: trainers
-                  ? (_skills
-                        ? const SkillsScreen()
-                        : TrainersScreen(
-                            onSkills: () => setState(() => _skills = true),
-                          ))
-                  : DailyTasksScreen(
-                      onTaskTap: (task) => _openTask(context, task),
-                    ),
+              child: PageView(
+                controller: _pages,
+                onPageChanged: _onPageChanged,
+                children: [
+                  DailyTasksScreen(
+                    onTaskTap: (task) => _openTask(context, task),
+                  ),
+                  _skills
+                      ? const SkillsScreen()
+                      : TrainersScreen(
+                          onSkills: () => setState(() => _skills = true),
+                        ),
+                ],
+              ),
             ),
             ColoredBox(
               color: OxfordColors.bottomBar,

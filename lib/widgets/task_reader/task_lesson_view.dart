@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:oxford/models/task_lesson.dart';
 import 'package:oxford/theme/oxford_colors.dart';
 import 'package:oxford/theme/oxford_text.dart';
@@ -57,7 +60,7 @@ class TaskLessonView extends StatelessWidget {
           Expanded(child: Text(lesson.headline, style: OxfordText.lessonTitle)),
           if (lesson.speakable) ...[
             const SizedBox(width: 12),
-            const _SpeakerButton(),
+            _SpeakerButton(text: lesson.headline),
           ],
         ],
       ),
@@ -136,7 +139,9 @@ class _AnswerButton extends StatelessWidget {
 }
 
 class _SpeakerButton extends StatefulWidget {
-  const _SpeakerButton();
+  const _SpeakerButton({required this.text});
+
+  final String text;
 
   @override
   State<_SpeakerButton> createState() => _SpeakerButtonState();
@@ -144,6 +149,7 @@ class _SpeakerButton extends StatefulWidget {
 
 class _SpeakerButtonState extends State<_SpeakerButton>
     with SingleTickerProviderStateMixin {
+  final FlutterTts _tts = FlutterTts();
   late final AnimationController _waves;
 
   @override
@@ -157,12 +163,24 @@ class _SpeakerButtonState extends State<_SpeakerButton>
 
   @override
   void dispose() {
+    unawaited(_tts.stop().then<void>((_) {}).catchError((_) {}));
     _waves.dispose();
     super.dispose();
   }
 
-  void _play() {
+  Future<void> _play() async {
     _waves.forward(from: 0);
+    try {
+      await _tts.stop();
+      if (!mounted) return;
+      await _tts.setLanguage('en-US');
+      if (!mounted) return;
+      await _tts.setSpeechRate(0.45);
+      if (!mounted) return;
+      await _tts.speak(widget.text);
+    } catch (_) {
+      // Some simulators don't have a speech engine installed.
+    }
   }
 
   @override
